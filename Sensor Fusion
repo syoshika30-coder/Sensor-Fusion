@@ -1,0 +1,118 @@
+echo "# Sensor-Fusion" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/syoshika30-coder/Sensor-Fusion.git
+git push -u origin main
+% Enhanced Sensor Fusion Simulation with More Vehicles and Types
+% and Summary Table of Vehicle Type Counts
+
+% Simulation parameters
+numVehicles = 10;          % Number of vehicles
+roadLength = 200;          % Road length (meters)
+simTime = 20;              % Simulation time (seconds)
+dt = 0.2;                  % Time step (seconds)
+numSteps = simTime / dt;
+
+% Initial positions and velocities
+positions = rand(1,numVehicles) * (roadLength/2);
+speed = 15 + 5*randn(1,numVehicles); % mean 15 m/s, some variation
+
+% Sensor characteristics
+radarRange = 200;         % Radar detection range (meters)
+visionRange = 200;        % Vision detection range (meters)
+radarNoise = 2;           % Radar measurement noise (meters)
+visionNoise = 1;          % Vision measurement noise (meters)
+
+% Expanded vehicle types
+vehicleTypes = {'Car', 'Truck', 'Motorcycle', 'Bus', 'Bicycle', 'Van', 'SUV', 'Pickup'};
+vehicleTypeAssignments = vehicleTypes(randi(length(vehicleTypes), 1, numVehicles));
+
+% For fusion: simple average
+fusedTracks = nan(numVehicles, numSteps);
+trueTracks = nan(numVehicles, numSteps);
+fusedspeed = nan(numVehicles, numSteps); % To store estimated velocities
+
+figure;
+for t = 1:numSteps
+    % Scenario changes: sudden speed change or stop
+    if t == round(numSteps/4)
+        speed(1) = speed(1) - 7; % Sudden deceleration (stop)
+    end
+    if t == round(numSteps/2)
+        speed(2) = speed(2) + 8; % Sudden acceleration (lane change)
+    end
+    
+    % Update vehicle positions
+    positions = positions + speed*dt;
+    % Do not clip positions, but keep plotting limits fixed
+    
+    % Simulate occlusion: vision misses vehicle 3 for a while
+    occluded = false(1, numVehicles);
+    if t > round(numSteps/3) && t < round(numSteps/2)
+        occluded(3) = true;
+    end
+    
+    % Sensor detections
+    radarDet = positions + radarNoise*randn(1,numVehicles);
+    visionDet = positions + visionNoise*randn(1,numVehicles);
+    visionDet(occluded) = NaN; % Vision misses occluded vehicles
+    
+    % Sensor fusion: average available detections
+    fusedDet = mean([radarDet; visionDet], 1, 'omitnan');
+    
+    % Store tracks
+    fusedTracks(:,t) = fusedDet;
+    trueTracks(:,t) = positions;
+    
+    % Estimate velocity from fused positions (finite difference)
+    if t == 1
+        fusedspeed(:,t) = zeros(numVehicles,1); % No velocity at first step
+    else
+        fusedspeed(:,t) = (fusedTracks(:,t) - fusedTracks(:,t-1)) / dt;
+    end
+    
+    % Visualization
+    clf;
+    hold on;
+    % Plot true positions
+    plot(trueTracks(:,1:t)', repmat(1:numVehicles, t, 1), 'k--', 'LineWidth', 1.2);
+    % Plot fused positions
+    plot(fusedTracks(:,1:t)', repmat(1:numVehicles, t, 1), 'b-', 'LineWidth', 1.5);
+    % Plot radar detections
+    scatter(radarDet, 1:numVehicles, 60, 'r', 'filled');
+    % Plot vision detections
+    scatter(visionDet, 1:numVehicles, 60, 'g', 'filled');
+    
+    xlabel('Position (m)');
+    ylabel('Vehicle Index');
+    legend('True','Fused','Radar','Vision','Location','northwest');
+    title(sprintf('Sensor Fusion: Time %.1f s', t*dt));
+    
+    % FIXED road length in output
+    xlim([0 roadLength]);
+    ylim([0 numVehicles+1]);
+    grid on;
+    drawnow;
+end
+
+% Calculate average speed in km/h for each vehicle over the simulation
+avgspeed = nanmean(fusedspeed,2); % mean over time, ignoring NaNs
+avgSpeedKmh = avgspeed * 3.6;     % Convert m/s to km/h
+
+% Display average speed summary table
+Vehicle = (1:numVehicles)';
+Type = vehicleTypeAssignments(:)';
+AvgSpeed_kmh = avgSpeedKmh(:);
+summaryTable = table(Vehicle, Type', AvgSpeed_kmh, ...
+    'VariableNames', {'Vehicle','Type','AvgSpeed_kmh'});
+disp('Average Speeds at the End of Simulation (km/h):');
+disp(summaryTable);
+
+% Vehicle type count summary using tabulate, with conversion to table
+tab = tabulate(Type');
+vehicleTypeCountTable = table(tab(:,1), cell2mat(tab(:,2)), ...
+    'VariableNames', {'Type','Count'});
+disp('Vehicle Type Count Summary:');
+disp(vehicleTypeCountTable);
